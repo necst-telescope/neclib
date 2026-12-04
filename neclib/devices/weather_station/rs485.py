@@ -1,0 +1,31 @@
+__all__ = ["RS485"]
+
+import struct
+import urllib.request
+from typing import Dict
+import ogameasure
+
+import astropy.units as u
+
+from ... import get_logger
+from ...core.security import busy
+from .weather_station_base import WeatherStation
+
+
+class RS485(WeatherStation):
+    Manufacturer = "Ultrasonic"
+    Model = "RS485"
+
+    Identifier = "host"
+
+    def __init__(self) -> None:
+        self.logger = get_logger(__name__)
+        com = ogameasure.ethernet(self.Config.host, self.Config.port)
+        self.weather = ogameasure.Ultrasonic.rs485(com)
+
+    def get_temperature(self):
+        data_C = self.weather.get_temp()
+        data_K = (data_C * u.deg_C).to(u.K, equivalencies=u.temperature())
+        return data_K
+
+    
