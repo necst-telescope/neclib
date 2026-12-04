@@ -29,6 +29,11 @@ class APSYN420(SignalGenerator):
         com = ogameasure.ethernet(self.Config.host, self.Config.port)
         self.sg = ogameasure.AnaPico.APSYN420(com)
         self.sg.ref_source_set("EXT")
+        source = self.sg.ref_source_query()
+        if source != "EXT":
+            raise RuntimeError(
+                f"Failed to select external reference source (reported {source!r})."
+            )
 
     def set_freq(self, GHz: Union[int, float]) -> None:
         with busy(self, "busy"):
