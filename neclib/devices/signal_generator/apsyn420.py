@@ -28,8 +28,8 @@ class APSYN420(SignalGenerator):
     def __init__(self) -> None:
         com = ogameasure.ethernet(self.Config.host, self.Config.port)
         self.sg = ogameasure.AnaPico.APSYN420(com)
-        self.sg.ref_source_set("EXT")
-        source = self.sg.ref_source_query()
+        self.sg.use_external_reference_source()
+        source = self.sg.reference_source_query()
         if source != "EXT":
             raise RuntimeError(
                 f"Failed to select external reference source (reported {source!r})."
@@ -79,9 +79,9 @@ class APSYN420(SignalGenerator):
 
     def check_reference_status(self) -> bool:
         with busy(self, "busy"):
-            status = self.sg.ref_locked_query()
+            status = self.sg.check_reference_status()
             time.sleep(0.1)
-            return bool(status)
+            return status
 
     def finalize(self) -> None:
         self.close()
