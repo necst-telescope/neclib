@@ -36,3 +36,7 @@ class RS485(WeatherStation):
         data = self.weather.get_wind_speed()
         data_Windspeed = self._units.mph_to_m_sec(data["Windspeed"]) * u.m / u.second
         return data_Windspeed * 0.1
+
+    def get_wind_direction(self):
+        data = self.weather.get_wind_dire()
+        return data * u.deg
