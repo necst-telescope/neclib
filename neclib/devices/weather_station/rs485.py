@@ -28,4 +28,6 @@ class RS485(WeatherStation):
         data_K = (data_C * u.deg_C).to(u.K, equivalencies=u.temperature())
         return data_K
 
-    
+    def get_humidity(self):
+        data = self.weather.get_humid()
+        return data * 0.1
