@@ -31,3 +31,8 @@ class RS485(WeatherStation):
     def get_humidity(self):
         data = self.weather.get_humid()
         return data * 0.1
+
+    def get_wind_speed(self):
+        data = self.weather.get_wind_speed()
+        data_Windspeed = self._units.mph_to_m_sec(data["Windspeed"]) * u.m / u.second
+        return data_Windspeed
