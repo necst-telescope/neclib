@@ -44,4 +44,7 @@ class RS485(WeatherStation):
     def get_pressure(self):
         data = self.weather.get_atmos()
         return data * u.hPa
-    
+
+    def get_rain_rate(self):
+        data = self.weather.get_rain()
+        return data
