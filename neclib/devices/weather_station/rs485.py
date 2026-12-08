@@ -48,3 +48,7 @@ class RS485(WeatherStation):
     def get_rain_rate(self):
         data = self.weather.get_rain()
         return data
+
+    def finalize(self):
+        self.weather.close()
+        return
