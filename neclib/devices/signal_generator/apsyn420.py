@@ -38,9 +38,10 @@ class APSYN420(SignalGenerator):
                 "skipping external lock check.",
                 source,
             )
-        elif not self.check_reference_status():
+        elif not self.check_reference_lock_status():
             self.logger.warning(
-                "External reference is not locked; check the 10 MHz reference input."
+                "External reference is configured but not locked; "
+                "the active reference source is unknown. Check the 10 MHz input."
             )
 
     def set_freq(self, GHz: Union[int, float]) -> None:
@@ -85,9 +86,9 @@ class APSYN420(SignalGenerator):
                 return False
             return None
 
-    def check_reference_status(self) -> bool:
+    def check_reference_lock_status(self) -> bool:
         with busy(self, "busy"):
-            status = self.sg.check_reference_status()
+            status = self.sg.check_reference_lock_status()
             time.sleep(0.1)
             return status
 
