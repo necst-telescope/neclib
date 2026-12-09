@@ -4,6 +4,7 @@ from typing import Optional, Union
 import astropy.units as u
 import ogameasure
 
+from ... import get_logger
 from ...core.security import busy
 from ...core.units import dBm
 from ...utils import skip_on_simulator
@@ -26,6 +27,7 @@ class APSYN420(SignalGenerator):
 
     @skip_on_simulator
     def __init__(self) -> None:
+        self.logger = get_logger(self.__class__.__name__)
         com = ogameasure.ethernet(self.Config.host, self.Config.port)
         self.sg = ogameasure.AnaPico.APSYN420(com)
         self.sg.use_external_reference_source()
@@ -33,6 +35,10 @@ class APSYN420(SignalGenerator):
         if source != "EXT":
             raise RuntimeError(
                 f"Failed to select external reference source (reported {source!r})."
+            )
+        if not self.check_reference_status():
+            self.logger.warning(
+                "External reference is not locked; check the 10 MHz reference input."
             )
 
     def set_freq(self, GHz: Union[int, float]) -> None:
