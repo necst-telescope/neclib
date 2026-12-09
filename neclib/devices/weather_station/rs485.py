@@ -49,6 +49,12 @@ class RS485(WeatherStation):
         data = self.weather.get_rain()
         return data
 
+    def get_in_temperature(self):
+        return 0 * u.K
+
+    def get_in_humidity(self):
+        return 0
+    
     def finalize(self):
         self.weather.close()
         return
