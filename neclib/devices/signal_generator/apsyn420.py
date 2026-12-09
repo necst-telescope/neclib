@@ -33,10 +33,12 @@ class APSYN420(SignalGenerator):
         self.sg.use_external_reference_source()
         source = self.sg.reference_source_query()
         if source != "EXT":
-            raise RuntimeError(
-                f"Failed to select external reference source (reported {source!r})."
+            self.logger.warning(
+                "External reference source was not selected (reported %r); "
+                "skipping external lock check.",
+                source,
             )
-        if not self.check_reference_status():
+        elif not self.check_reference_status():
             self.logger.warning(
                 "External reference is not locked; check the 10 MHz reference input."
             )
