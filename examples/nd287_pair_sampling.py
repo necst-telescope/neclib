@@ -3,8 +3,8 @@
 Stop other encoder readers first. Set TELESCOPE and the actual AZ/EL ports and
 baud rates in the neclib configuration, then run each mode with a new CSV path:
 
-    python examples/nd287_pair_sampling.py --output parallel.csv
     python examples/nd287_pair_sampling.py --mode sequential --output sequential.csv
+    python examples/nd287_pair_sampling.py --mode parallel --output parallel.csv
     python examples/nd287_pair_sampling.py --mode parallel --command CTRL+B --output ctrl-b.csv
 """
 
@@ -100,10 +100,7 @@ def measure(encoders, mode, count, output, command="A0100"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--mode", choices=("sequential", "parallel"), default="parallel",
-        help="Axis read mode (default: parallel)",
-    )
+    parser.add_argument("--mode", choices=("sequential", "parallel"), default="sequential")
     parser.add_argument(
         "--command", choices=("A0100", "A0200", "CTRL+B"), default="A0100",
         help="A0100: displayed position (default); A0200: actual position; "
