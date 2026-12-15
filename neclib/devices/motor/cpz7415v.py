@@ -243,15 +243,16 @@ class CPZ7415V(Motor):
         """Write the OMU1p85m Remote switch vector to DO1..DO4.
 
         Remote ON is ``[1, 1, 0, 0]`` and Remote OFF is
-        ``[0, 0, 0, 0]``. The operation is rejected while any configured axis
-        is moving, and the returned state is only the written output request.
+        ``[0, 0, 0, 0]``. The vector is written for every request, including
+        requests matching the cached state, so an operator can reassert the
+        requested outputs if the physical DO state has drifted. The operation
+        is rejected while any configured axis is moving, and the returned
+        state is only the written output request.
         """
         if not self.remote_switch_enabled:
             raise RuntimeError("Remote switch is not enabled by this site config")
         enabled = bool(enabled)
         with self._operation_lock:
-            if enabled == self.remote_enabled:
-                return self.remote_enabled
             moving = {axis: state for axis, state in self.current_motion.items() if state}
             if moving:
                 raise RuntimeError(
