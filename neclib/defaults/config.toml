@@ -14,6 +14,7 @@ logging_interval_sec = 2
 topic_scan_interval_sec = 1
 
 [antenna]
+remote_switch_enabled = false
 pid_param_az = [0.8, 0.0, 0.0]
 pid_param_el = [0.8, 0.0, 0.0]
 drive_range_az = ["0deg", "360deg"]
@@ -73,7 +74,6 @@ rsw_id = 0
 [antenna_motor]
 _ = "CPZ7415V"
 rsw_id = 0
-remote_switch_enabled = false
 useaxes = "xyu"
 x_mode = "jog"
 y_mode = "jog"

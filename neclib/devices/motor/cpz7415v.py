@@ -7,7 +7,7 @@ from typing import Dict, Literal, Union
 
 import astropy.units as u
 
-from ... import get_logger, utils
+from ... import config, get_logger, utils
 from ...core.security import busy
 from .motor_base import Motor
 
@@ -78,8 +78,9 @@ class CPZ7415V(Motor):
         self.logger = get_logger(self.__class__.__name__)
 
         self.rsw_id = self.Config.rsw_id
+        antenna_config = getattr(config, "antenna", None)
         self.remote_switch_enabled = bool(
-            getattr(self.Config, "remote_switch_enabled", False)
+            getattr(antenna_config, "remote_switch_enabled", False)
         )
         # The antenna and chopper share one CPZ-7415V board on OMU1p85m.
         # Serialize complete motor/DO operations so switching Remote cannot
