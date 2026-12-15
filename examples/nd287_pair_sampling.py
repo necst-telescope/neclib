@@ -21,9 +21,16 @@ def read_axis(encoder, origin, command):
     start = time.monotonic()
     if command == "CTRL+B":
         raw = encoder.io.query(b"\x02", wt=0)
-        if not raw.endswith(b"\r\n"):
+        while raw and not raw.strip(b"\r\n") and len(raw) < 64:
+            following = encoder.io.read()
+            if not following:
+                break
+            raw += following
+        if not raw.endswith(b"\n"):
             raise TimeoutError(f"Incomplete CTRL+B response: {raw!r}")
-        payload = raw[:-2].removeprefix(b"\x02")
+        payload = raw.strip(b"\r\n").removeprefix(b"\x02")
+        if not payload:
+            raise TimeoutError(f"CTRL+B returned only blank lines: {raw!r}")
         if len(payload) < 11:
             raise ValueError(f"Invalid CTRL+B response: {raw!r}")
         try:
