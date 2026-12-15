@@ -83,3 +83,23 @@ def test_actual_position_command_is_used_for_both_axes(tmp_path):
     for encoder in (az, el):
         assert encoder.io.output_current_position.call_count == 2
         encoder.get_reading.assert_not_called()
+
+
+def test_ctrl_b_measured_value_command_is_used_for_both_axes(tmp_path):
+    az, el = Mock(), Mock()
+    az.io.query.return_value = b"-      5.23  =A\r\n"
+    el.io.query.return_value = b"+      2.50  =A\r\n"
+
+    output = tmp_path / "ctrl-b.csv"
+    measure({"az": az, "el": el}, "parallel", 2, output, "CTRL+B")
+
+    with output.open() as f:
+        rows = list(csv.DictReader(f))
+    assert [(row["az_deg"], row["el_deg"]) for row in rows] == [
+        ("-5.23", "2.5"),
+        ("-5.23", "2.5"),
+    ]
+    for encoder in (az, el):
+        assert encoder.io.query.call_count == 2
+        encoder.io.query.assert_called_with(b"\x02", wt=0)
+        encoder.get_reading.assert_not_called()

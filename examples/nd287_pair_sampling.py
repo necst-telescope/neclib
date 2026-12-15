@@ -5,6 +5,7 @@ baud rates in the neclib configuration, then run each mode with a new CSV path:
 
     python examples/nd287_pair_sampling.py --mode sequential --output sequential.csv
     python examples/nd287_pair_sampling.py --mode parallel --output parallel.csv
+    python examples/nd287_pair_sampling.py --mode parallel --command CTRL+B --output ctrl-b.csv
 """
 
 import argparse
@@ -18,7 +19,19 @@ import numpy as np
 
 def read_axis(encoder, origin, command):
     start = time.monotonic()
-    if command == "A0200":
+    if command == "CTRL+B":
+        raw = encoder.io.query(b"\x02", wt=0)
+        if not raw.endswith(b"\r\n"):
+            raise TimeoutError(f"Incomplete CTRL+B response: {raw!r}")
+        payload = raw[:-2].removeprefix(b"\x02")
+        if len(payload) < 11:
+            raise ValueError(f"Invalid CTRL+B response: {raw!r}")
+        try:
+            value_field = payload[:11].decode("ascii")
+            position = float("".join(value_field.split()))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise ValueError(f"Invalid CTRL+B position field: {raw!r}") from exc
+    elif command == "A0200":
         raw = encoder.io.output_current_position()
         if not raw.endswith(b"\n"):
             raise TimeoutError(f"Incomplete A0200 response: {raw!r}")
@@ -82,8 +95,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("sequential", "parallel"), default="sequential")
     parser.add_argument(
-        "--command", choices=("A0100", "A0200"), default="A0100",
-        help="A0100: displayed position (default); A0200: actual position",
+        "--command", choices=("A0100", "A0200", "CTRL+B"), default="A0100",
+        help="A0100: displayed position (default); A0200: actual position; "
+             "CTRL+B: measured-value output",
     )
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--output", required=True)
