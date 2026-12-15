@@ -16,14 +16,20 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 
-def read_axis(encoder, origin):
+def read_axis(encoder, origin, command):
     start = time.monotonic()
-    position = float(encoder.get_reading().to_value("deg"))
+    if command == "A0200":
+        raw = encoder.io.output_current_position()
+        if not raw.endswith(b"\n"):
+            raise TimeoutError(f"Incomplete A0200 response: {raw!r}")
+        position = float(raw.strip(b"\x02\x00\r\n").decode("ascii"))
+    else:
+        position = float(encoder.get_reading().to_value("deg"))
     end = time.monotonic()
     return start - origin, end - origin, position
 
 
-def measure(encoders, mode, count, output):
+def measure(encoders, mode, count, output, command="A0100"):
     if count < 2:
         raise ValueError("count must be at least 2")
 
@@ -39,12 +45,12 @@ def measure(encoders, mode, count, output):
             for _ in range(count):
                 start = time.monotonic() - origin
                 if mode == "parallel":
-                    az_future = pool.submit(read_axis, encoders["az"], origin)
-                    el_future = pool.submit(read_axis, encoders["el"], origin)
+                    az_future = pool.submit(read_axis, encoders["az"], origin, command)
+                    el_future = pool.submit(read_axis, encoders["el"], origin, command)
                     az, el = az_future.result(), el_future.result()
                 else:
-                    az = read_axis(encoders["az"], origin)
-                    el = read_axis(encoders["el"], origin)
+                    az = read_axis(encoders["az"], origin, command)
+                    el = read_axis(encoders["el"], origin, command)
                 end = time.monotonic() - origin
                 row = [start, end, *az, *el]
                 writer.writerow(row)
@@ -75,6 +81,10 @@ def measure(encoders, mode, count, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("sequential", "parallel"), default="sequential")
+    parser.add_argument(
+        "--command", choices=("A0100", "A0200"), default="A0100",
+        help="A0100: displayed position (default); A0200: actual position",
+    )
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
@@ -104,7 +114,8 @@ def main():
             encoders[axis] = device()
             # Avoid waiting indefinitely for a device configured at a different baud rate.
             encoders[axis].io._enc.timeout = 1
-        measure(encoders, args.mode, args.count, args.output)
+        print(f"Position command: {args.command}")
+        measure(encoders, args.mode, args.count, args.output, args.command)
     finally:
         for encoder in encoders.values():
             encoder.finalize()

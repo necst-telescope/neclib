@@ -67,3 +67,19 @@ def test_same_serial_port_is_rejected_before_opening(tmp_path, monkeypatch):
         nd287_pair_sampling.main()
     az.assert_not_called()
     el.assert_not_called()
+
+
+def test_actual_position_command_is_used_for_both_axes(tmp_path):
+    az, el = Mock(), Mock()
+    az.io.output_current_position.return_value = b"\x021.25\r\n"
+    el.io.output_current_position.return_value = b"\x022.5\r\n"
+
+    output = tmp_path / "actual.csv"
+    measure({"az": az, "el": el}, "parallel", 2, output, "A0200")
+
+    with output.open() as f:
+        rows = list(csv.DictReader(f))
+    assert [(row["az_deg"], row["el_deg"]) for row in rows] == [("1.25", "2.5")] * 2
+    for encoder in (az, el):
+        assert encoder.io.output_current_position.call_count == 2
+        encoder.get_reading.assert_not_called()
