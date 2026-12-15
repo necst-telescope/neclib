@@ -98,6 +98,7 @@ class FSW0020(SignalGenerator):
                 return None
 
     def check_reference_status(self):
+        """Return whether the external reference is active."""
         with busy(self, "busy"):
             ref_bit = self.sg.check_status()
             bit_last = ref_bit[-1]

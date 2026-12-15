@@ -1,6 +1,7 @@
 __all__ = ["CPZ7415V"]
 
 import os
+import threading
 import time
 from typing import Dict, Literal, Union
 
@@ -77,6 +78,14 @@ class CPZ7415V(Motor):
         self.logger = get_logger(self.__class__.__name__)
 
         self.rsw_id = self.Config.rsw_id
+        self.remote_switch_enabled = bool(
+            getattr(self.Config, "remote_switch_enabled", False)
+        )
+        # The antenna and chopper share one CPZ-7415V board on OMU1p85m.
+        # Serialize complete motor/DO operations so switching Remote cannot
+        # race a chopper pulse or a motion command.
+        self._operation_lock = threading.RLock()
+        self._do_output_state = [0, 0, 0, 0]
         self.use_axes = self.Config.useaxes.lower()
         self.start_mode = self.Config.start_mode
         self.speed_to_pulse_factor = utils.AliasedDict(
@@ -128,6 +137,7 @@ class CPZ7415V(Motor):
         io.initialize()
         do = [int(self.motion_mode.get(ax, "") == "jog") for ax in "xyzu"]
         io.output_do(do)
+        self._do_output_state = list(do)
 
         for ax in self.use_axes:
             if self.telescope == "NANTEN2":
@@ -155,8 +165,9 @@ class CPZ7415V(Motor):
 
     @property
     def current_motion(self) -> Dict[str, int]:
-        status = map(int, self.io.driver.check_move_onoff(self.use_axes))
-        return {ax: st for ax, st in zip(self.use_axes, status)}
+        with self._operation_lock:
+            status = map(int, self.io.driver.check_move_onoff(self.use_axes))
+            return {ax: st for ax, st in zip(self.use_axes, status)}
 
     def _parse_ax(self, axis: str) -> Literal["x", "y", "z", "u"]:
         if axis.lower() in self.use_axes:
@@ -164,56 +175,92 @@ class CPZ7415V(Motor):
         return self.Config.channel[axis.lower()]
 
     def get_speed(self, axis: str) -> u.Quantity:
-        ax = self._parse_ax(axis)
-        with busy(self, "_busy"):
-            speed = self.io.read_speed(ax)[0]
-            return speed / self.speed_to_pulse_factor[ax] * u.Unit("deg/s")
+        with self._operation_lock:
+            ax = self._parse_ax(axis)
+            with busy(self, "_busy"):
+                speed = self.io.read_speed(ax)[0]
+                return speed / self.speed_to_pulse_factor[ax] * u.Unit("deg/s")
 
     def get_step(self, axis: str) -> int:
-        ax = self._parse_ax(axis)
-        with busy(self, "_busy"):
-            return self.io.read_counter(ax, cnt_mode="counter")[0]
+        with self._operation_lock:
+            ax = self._parse_ax(axis)
+            with busy(self, "_busy"):
+                return self.io.read_counter(ax, cnt_mode="counter")[0]
 
     def set_speed(self, speed: float, axis: str) -> None:
-        ax = self._parse_ax(axis)
-        speed *= self.speed_to_pulse_factor[ax]
+        with self._operation_lock:
+            ax = self._parse_ax(axis)
+            speed *= self.speed_to_pulse_factor[ax]
 
-        if abs(speed) < self.low_speed[ax]:
-            self._stop(ax)
-            self.last_direction[ax] = 0
-            return
-        if self.motion_mode[ax] == "jog":
-            if (self.last_direction[ax] * speed > 0) and (self.current_motion[ax] != 0):
-                self._change_speed(abs(speed), ax)
-            else:
-                direction = 1 if speed > 0 else -1
-                step = direction  # Not an absolute position.
-                self.last_direction[ax] = direction
-                self._start(abs(speed), step, ax)
-                time.sleep(1e-2)
+            if abs(speed) < self.low_speed[ax]:
+                self._stop(ax)
+                self.last_direction[ax] = 0
+                return
+            if self.motion_mode[ax] == "jog":
+                if (self.last_direction[ax] * speed > 0) and (self.current_motion[ax] != 0):
+                    self._change_speed(abs(speed), ax)
+                else:
+                    direction = 1 if speed > 0 else -1
+                    step = direction  # Not an absolute position.
+                    self.last_direction[ax] = direction
+                    self._start(abs(speed), step, ax)
+                    time.sleep(1e-2)
 
     def set_step(self, step: Union[str, int], axis: str) -> None:
-        ax = self._parse_ax(axis)
-        if self.motion_mode[ax] != "ptp":
-            raise RuntimeError(
-                "Position setting is only supported in point-to-point (ptp) mode, "
-                f"but {axis=!r} is controlled in {self.motion_mode[ax]!r} mode."
-            )
-        if isinstance(step, str):
-            step = self.Config.position[step.lower()]
-        elif isinstance(step, int):
-            low_limit = self.Config.low_limit
-            high_limit = self.Config.high_limit
-            if (step < low_limit) & (high_limit < step):
-                raise ValueError(f"Over limit range: {step}")
-            else:
-                pass
+        with self._operation_lock:
+            ax = self._parse_ax(axis)
+            if self.motion_mode[ax] != "ptp":
+                raise RuntimeError(
+                    "Position setting is only supported in point-to-point (ptp) mode, "
+                    f"but {axis=!r} is controlled in {self.motion_mode[ax]!r} mode."
+                )
+            if isinstance(step, str):
+                step = self.Config.position[step.lower()]
+            elif isinstance(step, int):
+                low_limit = self.Config.low_limit
+                high_limit = self.Config.high_limit
+                if (step < low_limit) & (high_limit < step):
+                    raise ValueError(f"Over limit range: {step}")
+                else:
+                    pass
 
-        if self.current_motion[ax] != 0:
-            self._change_step(step, ax)
-        else:
-            speed = self.motion[ax]["speed"]
-            self._start(speed, step, ax)
+            if self.current_motion[ax] != 0:
+                self._change_step(step, ax)
+            else:
+                speed = self.motion[ax]["speed"]
+                self._start(speed, step, ax)
+
+    @property
+    def remote_enabled(self) -> bool:
+        """Return the last successfully written Remote DO request.
+
+        CPZ-7415V has no configured DI feedback for this switch, so this is
+        the output request state, not a physical relay readback.
+        """
+        return bool(self._do_output_state[0] and self._do_output_state[1])
+
+    def set_remote(self, enabled: bool) -> bool:
+        """Write the OMU1p85m Remote switch vector to DO1..DO4.
+
+        Remote ON is ``[1, 1, 0, 0]`` and Remote OFF is
+        ``[0, 0, 0, 0]``. The operation is rejected while any configured axis
+        is moving, and the returned state is only the written output request.
+        """
+        if not self.remote_switch_enabled:
+            raise RuntimeError("Remote switch is not enabled by this site config")
+        enabled = bool(enabled)
+        with self._operation_lock:
+            if enabled == self.remote_enabled:
+                return self.remote_enabled
+            moving = {axis: state for axis, state in self.current_motion.items() if state}
+            if moving:
+                raise RuntimeError(
+                    "Remote mode can only be changed while all CPZ-7415V axes are stopped"
+                )
+            vector = [1, 1, 0, 0] if enabled else [0, 0, 0, 0]
+            self.io.output_do(vector)
+            self._do_output_state = list(vector)
+            return self.remote_enabled
 
     def _change_step(self, step: int, axis: Literal["x", "y", "z", "u"]) -> None:
         with busy(self, "_busy"):
@@ -258,14 +305,17 @@ class CPZ7415V(Motor):
                 time.sleep(1e-4)
 
     def finalize(self) -> None:
-        try:
-            for ax in self.use_axes:
-                self._stop(ax)
-        finally:
-            self.io.output_do([0, 0, 0, 0])
+        with self._operation_lock:
+            try:
+                for ax in self.use_axes:
+                    self._stop(ax)
+            finally:
+                self.io.output_do([0, 0, 0, 0])
+                self._do_output_state = [0, 0, 0, 0]
 
     def check_status(self) -> list:
-        status_io = self.io.input_di()
+        with self._operation_lock:
+            status_io = self.io.input_di()
         ret_status_str = []
         try:
             if status_io[self.DI_list.get("ready")] == 1:
@@ -292,35 +342,54 @@ class CPZ7415V(Motor):
         return ret_status_str
 
     def chopper_zero_point(self) -> None:
-        list_zero_point = [0, 0, 0, 0]
-        list_zero_point[self.DO_list.get("zeropoint")] = 1
+        with self._operation_lock:
+            baseline = (
+                list(self._do_output_state)
+                if self.remote_switch_enabled
+                else [0, 0, 0, 0]
+            )
+            list_zero_point = list(baseline)
+            list_zero_point[self.DO_list.get("zeropoint")] = 1
 
-        # set to all zero mode
-        self.io.output_do([0, 0, 0, 0])
-        time.sleep(1 / 10)
+            # Keep the current Remote request while pulsing the chopper output.
+            off_vector = list(baseline)
+            off_vector[self.DO_list.get("zeropoint")] = 0
+            self.io.output_do(off_vector)
+            self._do_output_state = list(off_vector)
+            time.sleep(1 / 10)
 
-        # start moving to zero point
-        self.io.output_do(list_zero_point)
-        time.sleep(1)
+            # start moving to zero point
+            self.io.output_do(list_zero_point)
+            self._do_output_state = list(list_zero_point)
+            time.sleep(1)
 
-        # waiting when slider stops.
-        move_index = self.DI_list.get("ready")
-        time0 = time.time()
-        while time.time() - time0 < 3:
-            time.sleep(0.5)
-            if move_index is not None:
-                if self.io.input_di()[move_index] == 0:
-                    break
-        self.logger.warning(
-            "The process ended automatically because 3 seconds have passed."
-        )
+            # waiting when slider stops.
+            move_index = self.DI_list.get("ready")
+            time0 = time.time()
+            while time.time() - time0 < 3:
+                time.sleep(0.5)
+                if move_index is not None:
+                    if self.io.input_di()[move_index] == 0:
+                        break
+            self.logger.warning(
+                "The process ended automatically because 3 seconds have passed."
+            )
 
-        self.io.output_do([0, 0, 0, 0])
-        self.io.write_counter("u", "counter", [0])
+            self.io.output_do(off_vector)
+            self._do_output_state = list(off_vector)
+            self.io.write_counter("u", "counter", [0])
 
     def remove_alarm(self) -> None:
-        list_remove_alarm = [0, 0, 0, 0]
-        list_remove_alarm[self.DO_list.get("removealarm")] = 1
-        self.io.output_do(list_remove_alarm)
-        time.sleep(1 / 10)
-        self.io.output_do([0, 0, 0, 0])
+        with self._operation_lock:
+            baseline = (
+                list(self._do_output_state)
+                if self.remote_switch_enabled
+                else [0, 0, 0, 0]
+            )
+            list_remove_alarm = list(baseline)
+            list_remove_alarm[self.DO_list.get("removealarm")] = 1
+            self.io.output_do(list_remove_alarm)
+            self._do_output_state = list(list_remove_alarm)
+            time.sleep(1 / 10)
+            self.io.output_do(baseline)
+            self._do_output_state = list(baseline)
