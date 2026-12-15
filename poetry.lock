@@ -2286,7 +2286,7 @@ files = [
 
 [[package]]
 name = "ogameasure"
-version = "0.6.3"
+version = "0.6.4"
 description = "Driver for SCPI device"
 optional = false
 python-versions = ">=3.12,<3.13"
@@ -2301,8 +2301,8 @@ pyserial = "^3.5"
 [package.source]
 type = "git"
 url = "https://github.com/ogawa-ros/ogameasure/"
-reference = "f32e9963f93afa88a0fb8b77f07102c6a310b15d"
-resolved_reference = "f32e9963f93afa88a0fb8b77f07102c6a310b15d"
+reference = "91b8a205989dacb3ae493fc98aea4feeb3de81ae"
+resolved_reference = "91b8a205989dacb3ae493fc98aea4feeb3de81ae"
 
 [[package]]
 name = "packaging"
@@ -3986,4 +3986,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<3.13"
-content-hash = "5b9d18212fb8cb37a1a91068dc7bd70444ba1d014d233442af80207e9f1d2def"
+content-hash = "a426664a57d9a9d98de40798a5b530c57c31b5726dae6b603def196624d288d1"

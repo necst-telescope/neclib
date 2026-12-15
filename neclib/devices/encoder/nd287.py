@@ -16,8 +16,10 @@ class ND287(Encoder):
 
     Configuration items for this device:
 
-    port : int
-        USB port of using devices.
+    port : str
+        Serial port of the device.
+    baudrate : int, optional
+        Serial baud rate; must match the ND 287. Defaults to 9600.
 
     """
 
@@ -28,7 +30,9 @@ class ND287(Encoder):
 
     @utils.skip_on_simulator
     def __init__(self) -> None:
-        self.io = ogameasure.HEIDENHAIN.ND287(self.Config.port)
+        self.io = ogameasure.HEIDENHAIN.ND287(
+            self.Config.port, baudrate=getattr(self.Config, "baudrate", 9600)
+        )
 
     def get_reading(self) -> u.Quantity:
         with busy(self, "busy"):

@@ -68,10 +68,12 @@ speed_to_pulse_factor_el = -200000
 [antenna_encoder.az]
 _ = "ND287"
 port = "/dev/ttyUSB2"
+baudrate = 9600
 
 [antenna_encoder.el]
 _ = "ND287"
 port = "/dev/ttyUSB2"
+baudrate = 9600
 
 [antenna_encoder_unwrap.az]
 enabled = true

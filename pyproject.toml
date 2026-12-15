@@ -17,9 +17,8 @@ astropy = ">=6.0,<7.0"
 pyerfa = ">=2.0.1,<3.0"
 matplotlib = ">=3.8,<4.0"
 necstdb = { git = "https://github.com/ogawa-ros/necstdb/", tag = "v0.2.10" }
-# Temporary immutable pin to ogameasure PR #96. Replace with tag = "v0.6.4"
-# after that release is published.
-ogameasure = { git = "https://github.com/ogawa-ros/ogameasure/", rev = "f32e9963f93afa88a0fb8b77f07102c6a310b15d" }
+# Temporary immutable pin to ogameasure PR #102; replace with a released tag.
+ogameasure = { git = "https://github.com/ogawa-ros/ogameasure/", rev = "91b8a205989dacb3ae493fc98aea4feeb3de81ae" }
 xfftspy = "^0.1.4"
 
 # ユーティリティ
