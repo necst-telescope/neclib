@@ -136,7 +136,9 @@ class CPZ7415V(Motor):
         count = [c if c != 0 else 1 for c in io.read_counter(self.use_axes, "counter")]
         io.initialize()
         do = [int(self.motion_mode.get(ax, "") == "jog") for ax in "xyzu"]
-        io.output_do(do)
+        # pyinterface's PCI-7415 output_do() reverses its argument in-place.
+        # Pass a copy so our cached DO vector stays in DO1..DO4 order.
+        io.output_do(do.copy())
         self._do_output_state = list(do)
 
         for ax in self.use_axes:
@@ -259,7 +261,9 @@ class CPZ7415V(Motor):
                     "Remote mode can only be changed while all CPZ-7415V axes are stopped"
                 )
             vector = [1, 1, 0, 0] if enabled else [0, 0, 0, 0]
-            self.io.output_do(vector)
+            # Keep the request vector intact for the software cache; pyinterface
+            # reverses the list it receives before writing the DO register.
+            self.io.output_do(vector.copy())
             self._do_output_state = list(vector)
             return self.remote_enabled
 
@@ -355,12 +359,12 @@ class CPZ7415V(Motor):
             # Keep the current Remote request while pulsing the chopper output.
             off_vector = list(baseline)
             off_vector[self.DO_list.get("zeropoint")] = 0
-            self.io.output_do(off_vector)
+            self.io.output_do(off_vector.copy())
             self._do_output_state = list(off_vector)
             time.sleep(1 / 10)
 
             # start moving to zero point
-            self.io.output_do(list_zero_point)
+            self.io.output_do(list_zero_point.copy())
             self._do_output_state = list(list_zero_point)
             time.sleep(1)
 
@@ -376,7 +380,7 @@ class CPZ7415V(Motor):
                 "The process ended automatically because 3 seconds have passed."
             )
 
-            self.io.output_do(off_vector)
+            self.io.output_do(off_vector.copy())
             self._do_output_state = list(off_vector)
             self.io.write_counter("u", "counter", [0])
 
@@ -389,8 +393,8 @@ class CPZ7415V(Motor):
             )
             list_remove_alarm = list(baseline)
             list_remove_alarm[self.DO_list.get("removealarm")] = 1
-            self.io.output_do(list_remove_alarm)
+            self.io.output_do(list_remove_alarm.copy())
             self._do_output_state = list(list_remove_alarm)
             time.sleep(1 / 10)
-            self.io.output_do(baseline)
+            self.io.output_do(baseline.copy())
             self._do_output_state = list(baseline)
